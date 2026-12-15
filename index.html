@@ -1,0 +1,223 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Peta Persebaran Penduduk Provinsi Bali</title>
+
+<link rel="stylesheet"
+href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<style>
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f4f4f4;
+}
+
+header {
+  background: #14532d;
+  color: white;
+  padding: 18px;
+  text-align: center;
+}
+
+header h2 {
+  margin: 0 0 8px;
+}
+
+header p {
+  margin: 0;
+}
+
+#map {
+  height: 85vh;
+  width: 100%;
+}
+
+.legend {
+  background: white;
+  padding: 12px;
+  line-height: 24px;
+  border-radius: 7px;
+  box-shadow: 0 1px 6px #777;
+}
+
+.legend i {
+  width: 18px;
+  height: 18px;
+  float: left;
+  margin-right: 8px;
+  opacity: 0.85;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h2>PETA PERSEBARAN PENDUDUK</h2>
+  <p>Provinsi Bali, Indonesia</p>
+</header>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+// Membuat peta Bali
+const map = L.map('map').setView([-8.40, 115.15], 9);
+
+// Peta dasar
+L.tileLayer(
+  'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  {
+    attribution: '&copy; OpenStreetMap'
+  }
+).addTo(map);
+
+// Data penduduk ilustratif
+// Ganti dengan data resmi sesuai tahun penelitian
+const penduduk = {
+  "Jembrana": 330000,
+  "Tabanan": 480000,
+  "Badung": 550000,
+  "Gianyar": 530000,
+  "Klungkung": 210000,
+  "Bangli": 260000,
+  "Karangasem": 530000,
+  "Buleleng": 830000,
+  "Denpasar": 750000
+};
+
+// Warna berdasarkan jumlah penduduk
+function getColor(jumlah) {
+  return jumlah > 700000 ? '#800026' :
+         jumlah > 600000 ? '#BD0026' :
+         jumlah > 500000 ? '#E31A1C' :
+         jumlah > 400000 ? '#FC4E2A' :
+         jumlah > 300000 ? '#FD8D3C' :
+         jumlah > 200000 ? '#FEB24C' :
+                           '#FFEDA0';
+}
+
+// Style wilayah
+function style(feature) {
+  const nama =
+    feature.properties.NAME_2 ||
+    feature.properties.name ||
+    feature.properties.nm_kab ||
+    feature.properties.WADMKK;
+
+  const jumlah = penduduk[nama] || 0;
+
+  return {
+    fillColor: getColor(jumlah),
+    weight: 2,
+    color: '#333333',
+    opacity: 1,
+    fillOpacity: 0.8
+  };
+}
+
+// Memuat batas wilayah otomatis dari sumber GeoJSON
+const geojsonURL =
+'https://raw.githubusercontent.com/ans-4175/districts-indonesia/main/geojson/51.json';
+
+fetch(geojsonURL)
+.then(response => {
+  if (!response.ok) throw new Error('GeoJSON tidak ditemukan');
+  return response.json();
+})
+.then(data => {
+
+  // Memfilter wilayah Provinsi Bali
+  const wilayahBali = {
+    type: 'FeatureCollection',
+    features: data.features.filter(feature => {
+      const p = feature.properties;
+      const nama =
+        p.NAME_2 || p.name || p.nm_kab || p.WADMKK || '';
+      return Object.keys(penduduk).includes(nama);
+    })
+  };
+
+  const wilayah = L.geoJSON(wilayahBali, {
+
+    style: style,
+
+    onEachFeature: function(feature, layer) {
+
+      const p = feature.properties;
+      const nama =
+        p.NAME_2 || p.name || p.nm_kab || p.WADMKK;
+
+      const jumlah = penduduk[nama] || 0;
+
+      layer.bindPopup(
+        '<h3>' + nama + '</h3>' +
+        '<b>Jumlah penduduk:</b><br>' +
+        jumlah.toLocaleString('id-ID') + ' jiwa'
+      );
+
+      layer.bindTooltip(nama);
+
+      layer.on({
+        mouseover: function(e) {
+          e.target.setStyle({
+            weight: 4,
+            color: '#000',
+            fillOpacity: 0.95
+          });
+        },
+        mouseout: function(e) {
+          wilayah.resetStyle(e.target);
+        }
+      });
+
+    }
+
+  }).addTo(map);
+
+  if (wilayah.getLayers().length > 0) {
+    map.fitBounds(wilayah.getBounds());
+  } else {
+    console.warn('Nama wilayah tidak cocok dengan data GeoJSON.');
+  }
+
+})
+.catch(error => {
+  console.error('Gagal memuat peta:', error);
+  alert('Data batas wilayah gagal dimuat. Periksa koneksi internet.');
+});
+
+// Legenda warna
+const legend = L.control({
+  position: 'bottomright'
+});
+
+legend.onAdd = function() {
+
+  const div = L.DomUtil.create('div', 'legend');
+
+  div.innerHTML = `
+    <b>Jumlah Penduduk</b><br>
+    <i style="background:#800026"></i> >700.000<br>
+    <i style="background:#BD0026"></i> 600.001–700.000<br>
+    <i style="background:#E31A1C"></i> 500.001–600.000<br>
+    <i style="background:#FC4E2A"></i> 400.001–500.000<br>
+    <i style="background:#FD8D3C"></i> 300.001–400.000<br>
+    <i style="background:#FEB24C"></i> 200.001–300.000<br>
+    <i style="background:#FFEDA0"></i> ≤200.000
+  `;
+
+  return div;
+};
+
+legend.addTo(map);
+
+</script>
+</body>
+</html>
